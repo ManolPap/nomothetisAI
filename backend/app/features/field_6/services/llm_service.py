@@ -242,9 +242,10 @@ def step3_generate_queries(metadata: dict) -> list[str]:
         q.strip()
         for q in text.strip().split("\n")
         if q.strip() and len(q.strip()) > 10
-    ][:3]
+    ][:4]
 
     labels = [
+        "Step-Back (broad framing)",
         "Όργανα ΕΕ",
         "Διεθνείς οργανισμοί",
         "Πρόσφατες εξελίξεις 2024-2025",
