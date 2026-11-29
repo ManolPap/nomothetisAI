@@ -84,15 +84,20 @@ a {
 }
 
 .app-main {
-  max-width: 1220px;
+  max-width: 1680px;
   margin: 0 auto;
-  padding: 1.8rem 1.25rem 3rem;
+  padding: 1.8rem 1.5rem 3rem;
+  text-align: left;
 }
 
 .page-shell {
   display: flex;
   flex-direction: column;
   gap: 1rem;
+}
+
+.feature-page {
+  text-align: left;
 }
 
 .page-hero {
@@ -133,6 +138,7 @@ a {
   border-radius: 16px;
   box-shadow: var(--shadow);
   overflow: hidden;
+  text-align: left;
 }
 
 .step-content {
@@ -510,8 +516,9 @@ a {
 }
 
 .split-results--wide {
-  grid-template-columns: 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 1.1rem;
+  align-items: stretch;
 }
 
 .file-pair__item,
@@ -529,17 +536,157 @@ a {
 }
 
 .split-results__col--wide {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   padding: 1rem;
+  text-align: left;
 }
 
 .split-results__col--wide h3 {
   font-size: 1.05rem;
-  margin-bottom: 0.6rem;
+  margin: 0 0 0.6rem;
 }
 
 .file-pair__item h3 {
   margin: 0 0 0.35rem;
   font-size: 0.95rem;
+}
+
+.field23-split-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  text-align: left;
+}
+
+.field23-split-layout .article-preview__list--detailed {
+  max-height: min(52vh, 480px);
+}
+
+.field23-deliberation-suggest {
+  margin-top: 0;
+  padding: 1rem 1.15rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: linear-gradient(180deg, #f8fbff 0%, #ffffff 72%);
+}
+
+.field23-deliberation-suggest__header {
+  margin-bottom: 0.85rem;
+}
+
+.field23-deliberation-suggest__heading {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.field23-deliberation-suggest__lede {
+  margin: 0.2rem 0 0;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.field23-deliberation-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.55rem;
+  margin: 0 0 0.85rem;
+}
+
+.field23-deliberation-chip {
+  display: grid;
+  gap: 0.12rem;
+  flex: 1 1 12.5rem;
+  min-width: 0;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #fff;
+}
+
+.field23-deliberation-chip--wide {
+  flex: 2 1 22rem;
+}
+
+.field23-deliberation-chip dt {
+  margin: 0;
+  font-size: 0.7rem;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+  font-weight: 700;
+}
+
+.field23-deliberation-chip dd {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--text);
+  line-height: 1.4;
+}
+
+.field23-deliberation-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 0.65rem;
+}
+
+.field23-deliberation-card {
+  display: grid;
+  gap: 0.45rem;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: #fff;
+  padding: 0.75rem 0.85rem;
+  cursor: pointer;
+}
+
+.field23-deliberation-card:hover {
+  border-color: #9eb4e3;
+  background: #f8fbff;
+}
+
+.field23-deliberation-card--selected {
+  border-color: var(--primary);
+  background: #f3f7ff;
+  box-shadow: inset 0 0 0 1px var(--primary);
+}
+
+.field23-deliberation-card__title {
+  font-weight: 600;
+  font-size: 0.92rem;
+  color: var(--text);
+  line-height: 1.35;
+}
+
+.field23-deliberation-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.field23-deliberation-card__meta {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.field23-deliberation-card__link {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--primary);
+  width: fit-content;
+}
+
+.field23-deliberation-card__link:hover {
+  text-decoration: underline;
 }
 
 .input-files-header {
@@ -1062,6 +1209,17 @@ a {
   margin-left: auto;
   color: var(--muted);
   font-size: 0.78rem;
+}
+
+.diff-row__comments {
+  color: var(--muted);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.diff-row__comments--has {
+  color: #1f4e79;
+  font-weight: 600;
 }
 
 .diff-row__title {
@@ -1683,6 +1841,7 @@ a {
   .split-results {
     grid-template-columns: 1fr;
   }
+
 }
 
 /* Field 4 / Field 29 result panels */

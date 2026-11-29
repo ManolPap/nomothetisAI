@@ -5,7 +5,10 @@ import type {
   CommentContributionOut,
   ConsultationReportArticleSection,
   ConsultationReportTotals,
+  DeliberationCandidateOut,
   ItemAttributionOut,
+  MatchedOrganizationOut,
+  SelectedDeliberation,
 } from '../types'
 
 export type StepStatus = 'idle' | 'loading' | 'ready' | 'error'
@@ -44,6 +47,17 @@ export interface Field23State {
   // Step 1
   initialFile: File | null
   finalFile: File | null
+  deliberationStatus: StepStatus
+  deliberationError: string | null
+  extractedOrganization: string | null
+  extractedTitle: string | null
+  matchedOrganization: MatchedOrganizationOut | null
+  deliberationCandidates: DeliberationCandidateOut[]
+  selectedDeliberation: SelectedDeliberation | null
+  commentCountsStatus: StepStatus
+  commentCountsError: string | null
+  commentCountsByArticle: Record<string, number>
+  commentsTotal: number
 
   // Step 2
   splitInitialStatus: StepStatus
@@ -83,8 +97,31 @@ export interface Field23State {
 export type Field23Action =
   | { type: 'SET_INITIAL_FILE'; file: File }
   | { type: 'SET_FINAL_FILE'; file: File }
+  | { type: 'DELIBERATION_SUGGEST_LOADING' }
+  | {
+      type: 'DELIBERATION_SUGGEST_SUCCESS'
+      organizationRaw: string | null
+      titleRaw: string | null
+      matchedOrganization: MatchedOrganizationOut | null
+      candidates: DeliberationCandidateOut[]
+    }
+  | { type: 'DELIBERATION_SUGGEST_ERROR'; error: string }
+  | { type: 'SELECT_DELIBERATION'; deliberation: SelectedDeliberation | null }
+  | { type: 'COMMENT_COUNTS_LOADING' }
+  | {
+      type: 'COMMENT_COUNTS_SUCCESS'
+      countsByArticle: Record<string, number>
+      commentsTotal: number
+    }
+  | { type: 'COMMENT_COUNTS_ERROR'; error: string }
+  | { type: 'COMMENT_COUNTS_RESET' }
   | { type: 'SPLIT_INITIAL_LOADING' }
-  | { type: 'SPLIT_INITIAL_SUCCESS'; articles: ArticleOut[] }
+  | {
+      type: 'SPLIT_INITIAL_SUCCESS'
+      articles: ArticleOut[]
+      organizationRaw?: string | null
+      titleRaw?: string | null
+    }
   | { type: 'SPLIT_INITIAL_ERROR'; error: string }
   | { type: 'SPLIT_FINAL_LOADING' }
   | { type: 'SPLIT_FINAL_SUCCESS'; articles: ArticleOut[] }
@@ -139,6 +176,17 @@ export const initialField23State: Field23State = {
   currentStep: 1,
   initialFile: null,
   finalFile: null,
+  deliberationStatus: 'idle',
+  deliberationError: null,
+  extractedOrganization: null,
+  extractedTitle: null,
+  matchedOrganization: null,
+  deliberationCandidates: [],
+  selectedDeliberation: null,
+  commentCountsStatus: 'idle',
+  commentCountsError: null,
+  commentCountsByArticle: {},
+  commentsTotal: 0,
   splitInitialStatus: 'idle',
   splitFinalStatus: 'idle',
   initialArticles: [],
@@ -161,6 +209,31 @@ export const initialField23State: Field23State = {
   reportError: null,
   reportDraft: initialField23ReportDraft,
   flowCompleted: false,
+}
+
+function clearDeliberationSuggestion(): Partial<Field23State> {
+  return {
+    deliberationStatus: 'idle',
+    deliberationError: null,
+    extractedOrganization: null,
+    extractedTitle: null,
+    matchedOrganization: null,
+    deliberationCandidates: [],
+    selectedDeliberation: null,
+    commentCountsStatus: 'idle',
+    commentCountsError: null,
+    commentCountsByArticle: {},
+    commentsTotal: 0,
+  }
+}
+
+function clearCommentCounts(): Partial<Field23State> {
+  return {
+    commentCountsStatus: 'idle',
+    commentCountsError: null,
+    commentCountsByArticle: {},
+    commentsTotal: 0,
+  }
 }
 
 function invalidateCompare(): Partial<Field23State> {
@@ -188,6 +261,7 @@ export function field23Reducer(state: Field23State, action: Field23Action): Fiel
       return {
         ...state, initialFile: action.file,
         splitInitialStatus: 'idle', initialArticles: [], splitInitialError: null,
+        ...clearDeliberationSuggestion(),
         ...invalidateCompare(),
       }
     case 'SET_FINAL_FILE':
@@ -196,10 +270,98 @@ export function field23Reducer(state: Field23State, action: Field23Action): Fiel
         splitFinalStatus: 'idle', finalArticles: [], splitFinalError: null,
         ...invalidateCompare(),
       }
+    case 'DELIBERATION_SUGGEST_LOADING':
+      return {
+        ...state,
+        deliberationStatus: 'loading',
+        deliberationError: null,
+        selectedDeliberation: null,
+      }
+    case 'DELIBERATION_SUGGEST_SUCCESS': {
+      const top = action.candidates[0] ?? null
+      const autoSelect =
+        top && top.score >= 0.55
+          ? {
+              post_id: top.post_id,
+              site_id: top.site_id,
+              title: top.title,
+              site_name: top.site_name,
+              permalink: top.permalink,
+              archive_site_slug: top.archive_site_slug ?? null,
+            }
+          : null
+      return {
+        ...state,
+        deliberationStatus: 'ready',
+        deliberationError: null,
+        extractedOrganization: action.organizationRaw,
+        extractedTitle: action.titleRaw,
+        matchedOrganization: action.matchedOrganization,
+        deliberationCandidates: action.candidates,
+        selectedDeliberation: autoSelect,
+      }
+    }
+    case 'DELIBERATION_SUGGEST_ERROR':
+      return {
+        ...state,
+        deliberationStatus: 'error',
+        deliberationError: action.error,
+        deliberationCandidates: [],
+        selectedDeliberation: null,
+      }
+    case 'SELECT_DELIBERATION':
+      return {
+        ...state,
+        selectedDeliberation: action.deliberation,
+        ...clearCommentCounts(),
+        ...invalidateAttribution(),
+      }
+    case 'COMMENT_COUNTS_LOADING':
+      return {
+        ...state,
+        commentCountsStatus: 'loading',
+        commentCountsError: null,
+      }
+    case 'COMMENT_COUNTS_SUCCESS':
+      return {
+        ...state,
+        commentCountsStatus: 'ready',
+        commentCountsError: null,
+        commentCountsByArticle: action.countsByArticle,
+        commentsTotal: action.commentsTotal,
+      }
+    case 'COMMENT_COUNTS_ERROR':
+      return {
+        ...state,
+        commentCountsStatus: 'error',
+        commentCountsError: action.error,
+        commentCountsByArticle: {},
+        commentsTotal: 0,
+      }
+    case 'COMMENT_COUNTS_RESET':
+      return { ...state, ...clearCommentCounts() }
     case 'SPLIT_INITIAL_LOADING':
-      return { ...state, splitInitialStatus: 'loading', splitInitialError: null }
+      return {
+        ...state,
+        splitInitialStatus: 'loading',
+        splitInitialError: null,
+        deliberationStatus: 'idle',
+        deliberationError: null,
+        deliberationCandidates: [],
+        selectedDeliberation: null,
+        matchedOrganization: null,
+        ...clearCommentCounts(),
+      }
     case 'SPLIT_INITIAL_SUCCESS':
-      return { ...state, splitInitialStatus: 'ready', initialArticles: action.articles, splitInitialError: null, ...invalidateCompare() }
+      return {
+        ...state,
+        splitInitialStatus: 'ready',
+        initialArticles: action.articles,
+        splitInitialError: null,
+        extractedOrganization: action.organizationRaw ?? state.extractedOrganization,
+        extractedTitle: action.titleRaw ?? state.extractedTitle,
+        ...invalidateCompare(),
+      }
     case 'SPLIT_INITIAL_ERROR':
       return { ...state, splitInitialStatus: 'error', splitInitialError: action.error }
     case 'SPLIT_FINAL_LOADING':

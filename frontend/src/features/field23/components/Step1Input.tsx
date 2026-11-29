@@ -15,10 +15,22 @@ export function Step1Input({ state, dispatch }: Props) {
   const canContinue = !!state.initialFile && !!state.finalFile
 
   useEffect(() => {
-    if (initialLawFile && (!state.initialFile || state.initialFile.name !== initialLawFile.name || state.initialFile.size !== initialLawFile.size || state.initialFile.lastModified !== initialLawFile.lastModified)) {
+    if (
+      initialLawFile &&
+      (!state.initialFile ||
+        state.initialFile.name !== initialLawFile.name ||
+        state.initialFile.size !== initialLawFile.size ||
+        state.initialFile.lastModified !== initialLawFile.lastModified)
+    ) {
       dispatch({ type: 'SET_INITIAL_FILE', file: initialLawFile })
     }
-    if (finalLawFile && (!state.finalFile || state.finalFile.name !== finalLawFile.name || state.finalFile.size !== finalLawFile.size || state.finalFile.lastModified !== finalLawFile.lastModified)) {
+    if (
+      finalLawFile &&
+      (!state.finalFile ||
+        state.finalFile.name !== finalLawFile.name ||
+        state.finalFile.size !== finalLawFile.size ||
+        state.finalFile.lastModified !== finalLawFile.lastModified)
+    ) {
       dispatch({ type: 'SET_FINAL_FILE', file: finalLawFile })
     }
   }, [dispatch, finalLawFile, initialLawFile, state.finalFile, state.initialFile])
@@ -32,7 +44,7 @@ export function Step1Input({ state, dispatch }: Props) {
         title="Επιλογή Αρχείων Νόμων"
         stepNumber={1}
         totalSteps={4}
-        description="Ανεβάστε τον αρχικό και τον τελικό νόμο σε PDF."
+        description="Ανεβάστε τον αρχικό και τον τελικό νόμο σε PDF. Ο φορέας/τίτλος και η πρόταση διαβούλευσης OpenGov υπολογίζονται στο επόμενο βήμα μαζί με τον διαχωρισμό άρθρων."
       />
 
       <div className="file-pair">
