@@ -3,11 +3,14 @@ import { buildUrl } from '../../../shared/utils/buildUrl'
 import type {
   ArticleChangeCommentsItem,
   AttributeLegislativeCommentsResponse,
+  CommentCountsResponse,
   CompareLawsRequest,
   CompareLawsResponse,
+  DeliberationRef,
   GenerateConsultationReportRequest,
   GenerateConsultationReportResponse,
   SplitLawResponse,
+  SuggestDeliberationsResponse,
 } from '../types'
 
 export function splitLaw(file: File, signal?: AbortSignal): Promise<SplitLawResponse> {
@@ -17,6 +20,28 @@ export function splitLaw(file: File, signal?: AbortSignal): Promise<SplitLawResp
     signal,
     timeoutMs: LONG_TIMEOUT_MS,
   })
+}
+
+export function suggestDeliberations(
+  payload: { organization_raw: string | null; title_raw: string | null },
+  signal?: AbortSignal,
+): Promise<SuggestDeliberationsResponse> {
+  return postJson<SuggestDeliberationsResponse>(
+    buildUrl('/api/field-23/suggest-deliberations'),
+    payload,
+    { signal, timeoutMs: LONG_TIMEOUT_MS },
+  )
+}
+
+export function fetchCommentCounts(
+  deliberation: DeliberationRef,
+  signal?: AbortSignal,
+): Promise<CommentCountsResponse> {
+  return postJson<CommentCountsResponse>(
+    buildUrl('/api/field-23/comment-counts'),
+    { deliberation },
+    { signal, timeoutMs: LONG_TIMEOUT_MS },
+  )
 }
 
 export function compareLaws(
@@ -30,7 +55,11 @@ export function compareLaws(
 }
 
 export function attributeComments(
-  payload: { items: ArticleChangeCommentsItem[]; model?: string },
+  payload: {
+    items: ArticleChangeCommentsItem[]
+    deliberation?: DeliberationRef | null
+    model?: string
+  },
   signal?: AbortSignal,
 ): Promise<AttributeLegislativeCommentsResponse> {
   return postJson<AttributeLegislativeCommentsResponse>(

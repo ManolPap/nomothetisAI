@@ -17,7 +17,7 @@ from app.features.field_23.schemas import (
     GenerateConsultationReportRequest,
     GenerateConsultationReportResponse,
 )
-from app.features.field_23.services.comments.loader import load_stored_legislative_comments
+from app.features.field_23.services.comments.loader import load_legislative_comments
 
 logger = logging.getLogger(__name__)
 
@@ -62,17 +62,21 @@ def _enforce_summary_word_limit(article_number: str, field_name: str, text: str)
         )
 
 
-def _canonical_comment_mapping() -> dict[str, str]:
+def _canonical_comment_mapping(
+    comments: tuple,
+) -> dict[str, str]:
     return {
         comment.id.strip(): comment.target_article_number.strip()
-        for comment in load_stored_legislative_comments()
+        for comment in comments
     }
 
 
-def _canonical_participant_mapping() -> dict[str, str]:
+def _canonical_participant_mapping(
+    comments: tuple,
+) -> dict[str, str]:
     return {
         comment.id.strip(): (comment.participant or "").strip()
-        for comment in load_stored_legislative_comments()
+        for comment in comments
     }
 
 
@@ -91,8 +95,11 @@ def _dedupe_comments_by_id(
     return out
 
 
-def _validate_request_payload(request: GenerateConsultationReportRequest) -> None:
-    canonical_by_id = _canonical_comment_mapping()
+def _validate_request_payload(
+    request: GenerateConsultationReportRequest,
+    comments: tuple,
+) -> None:
+    canonical_by_id = _canonical_comment_mapping(comments)
     has_actionable = False
 
     for item in request.items:
@@ -107,7 +114,10 @@ def _validate_request_payload(request: GenerateConsultationReportRequest) -> Non
             canonical_article = canonical_by_id.get(cid)
             if canonical_article is None:
                 raise ConsultationReportValidationError(f"Άγνωστο comment_id: {cid}")
-            if canonical_article != article_number:
+            # Comments are keyed to consultation article numbers; the report may use
+            # final-law numbering after renumbering — allow either exact match or
+            # presence in the store (exact still preferred).
+            if canonical_article and canonical_article != article_number:
                 raise ConsultationReportValidationError(
                     f"Το comment_id {cid} ανήκει στο άρθρο {canonical_article}, "
                     f"όχι στο {article_number}."
@@ -233,7 +243,13 @@ async def generate_consultation_report(
     request: GenerateConsultationReportRequest,
     model_name: str | None = None,
 ) -> GenerateConsultationReportResponse:
-    _validate_request_payload(request)
+    deliberation = request.deliberation
+    comments = load_legislative_comments(
+        post_id=deliberation.post_id if deliberation else None,
+        site_id=deliberation.site_id if deliberation else None,
+        archive_site_slug=deliberation.archive_site_slug if deliberation else None,
+    )
+    _validate_request_payload(request, comments)
 
     llm_enabled = settings.feature.field_23_google_api_key is not None
     synth_results = await asyncio.gather(
@@ -241,7 +257,7 @@ async def generate_consultation_report(
     )
 
     articles_section: list[ConsultationArticleSectionOut] = []
-    participants_by_comment_id = _canonical_participant_mapping()
+    participants_by_comment_id = _canonical_participant_mapping(comments)
     participant_keys: set[str] = set()
     comments_total = 0
     adopted_total = 0

@@ -23,6 +23,8 @@ export interface ArticleDiffOut {
 
 export interface SplitLawResponse {
   articles: ArticleOut[]
+  organization_raw: string | null
+  title_raw: string | null
 }
 
 export interface CompareLawsRequest {
@@ -55,8 +57,21 @@ export interface ItemAttributionOut {
   contributions: CommentContributionOut[]
 }
 
+export interface DeliberationRef {
+  post_id: number
+  site_id: number
+  archive_site_slug?: string | null
+}
+
+export interface CommentCountsResponse {
+  counts_by_article: Record<string, number>
+  comments_total: number
+  articles_with_comments: number
+}
+
 export interface AttributeLegislativeCommentsRequest {
   items: ArticleChangeCommentsItem[]
+  deliberation?: DeliberationRef | null
   model?: string
 }
 
@@ -79,6 +94,7 @@ export interface ConsultationReportItemInput {
 
 export interface GenerateConsultationReportRequest {
   items: ConsultationReportItemInput[]
+  deliberation?: DeliberationRef | null
 }
 
 export interface ConsultationReportTotals {
@@ -105,4 +121,38 @@ export interface GenerateConsultationReportResponse {
   articles_section: ConsultationReportArticleSection[]
   final_preview_text: string
   llm_status: ConsultationReportLlmStatus
+}
+
+export interface MatchedOrganizationOut {
+  site_id: number
+  name: string
+  score: number
+}
+
+export interface DeliberationCandidateOut {
+  post_id: number
+  site_id: number
+  title: string
+  site_name: string | null
+  permalink: string | null
+  score: number
+  source: string
+  archive_site_slug?: string | null
+}
+
+export interface SuggestDeliberationsResponse {
+  organization_raw: string | null
+  title_raw: string | null
+  matched_organization: MatchedOrganizationOut | null
+  candidates: DeliberationCandidateOut[]
+  warnings: string[]
+}
+
+export interface SelectedDeliberation {
+  post_id: number
+  site_id: number
+  title: string
+  site_name: string | null
+  permalink: string | null
+  archive_site_slug?: string | null
 }

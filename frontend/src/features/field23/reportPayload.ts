@@ -25,5 +25,13 @@ export function buildConsultationReportPayload(state: Field23State): GenerateCon
     .filter((item): item is NonNullable<typeof item> => Boolean(item))
     .filter((item) => item.comments.length > 0)
 
-  return { items }
+  const deliberation = state.selectedDeliberation
+    ? {
+        post_id: state.selectedDeliberation.post_id,
+        site_id: state.selectedDeliberation.site_id,
+        archive_site_slug: state.selectedDeliberation.archive_site_slug ?? null,
+      }
+    : null
+
+  return { items, deliberation }
 }

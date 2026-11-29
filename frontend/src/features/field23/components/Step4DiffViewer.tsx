@@ -5,7 +5,7 @@ import { StepContainer } from '../../../shared/ui/StepContainer'
 import { ErrorBoundary } from '../../../shared/ui/ErrorBoundary'
 import { ErrorBanner } from '../../../shared/ui/ErrorBanner'
 import { isApiError } from '../../../shared/api/errors'
-import { attributeComments, generateConsultationReport } from '../api'
+import { attributeComments, fetchCommentCounts, generateConsultationReport } from '../api'
 import { buildConsultationReportPayload } from '../reportPayload'
 import {
   ALL_CHANGE_TYPES,
@@ -27,9 +27,58 @@ const CHANGE_TYPE_LABELS: Record<ChangeType, string> = {
   unchanged: 'Αμετάβλητο',
 }
 
+function initialArticleCommentCount(
+  diff: ArticleDiffOut,
+  countsByArticle: Record<string, number>,
+): number | null {
+  const num = diff.old_article?.article_number?.trim()
+  if (!num) return null
+  return countsByArticle[num] ?? 0
+}
+
 export function Step4DiffViewer({ state, dispatch }: Props) {
   const [attributionOpen, setAttributionOpen] = useState(false)
   const attributionAbortRef = useRef<AbortController | null>(null)
+
+  useEffect(() => {
+    const deliberation = state.selectedDeliberation
+    if (!deliberation) return
+
+    const controller = new AbortController()
+    dispatch({ type: 'COMMENT_COUNTS_LOADING' })
+    void fetchCommentCounts(
+      {
+        post_id: deliberation.post_id,
+        site_id: deliberation.site_id,
+        archive_site_slug: deliberation.archive_site_slug ?? null,
+      },
+      controller.signal,
+    )
+      .then((res) => {
+        if (controller.signal.aborted) return
+        dispatch({
+          type: 'COMMENT_COUNTS_SUCCESS',
+          countsByArticle: res.counts_by_article,
+          commentsTotal: res.comments_total,
+        })
+      })
+      .catch((e: unknown) => {
+        if (controller.signal.aborted) return
+        dispatch({
+          type: 'COMMENT_COUNTS_ERROR',
+          error: isApiError(e) ? e.userMessage() : 'Αποτυχία φόρτωσης πλήθους σχολίων.',
+        })
+      })
+
+    return () => controller.abort()
+    // Re-fetch only when the selected deliberation changes — not when status flips
+    // to `loading` (that used to abort the in-flight request and leave UI stuck on …).
+  }, [
+    dispatch,
+    state.selectedDeliberation?.post_id,
+    state.selectedDeliberation?.site_id,
+    state.selectedDeliberation?.archive_site_slug,
+  ])
 
   const filteredDiffs = state.diffs
     .map((d, idx) => ({ diff: d, originalIndex: idx }))
@@ -74,6 +123,13 @@ export function Step4DiffViewer({ state, dispatch }: Props) {
     const startedAt = Date.now()
 
     try {
+      const deliberation = state.selectedDeliberation
+        ? {
+            post_id: state.selectedDeliberation.post_id,
+            site_id: state.selectedDeliberation.site_id,
+            archive_site_slug: state.selectedDeliberation.archive_site_slug ?? null,
+          }
+        : null
       const res = await attributeComments(
         {
           items: [
@@ -84,6 +140,7 @@ export function Step4DiffViewer({ state, dispatch }: Props) {
               legislative_comments: [],
             },
           ],
+          deliberation,
         },
         controller.signal,
       )
@@ -120,6 +177,10 @@ export function Step4DiffViewer({ state, dispatch }: Props) {
     }
   }
 
+  function retryCommentCounts() {
+    dispatch({ type: 'COMMENT_COUNTS_RESET' })
+  }
+
   function closeAttribution() {
     attributionAbortRef.current?.abort()
     attributionAbortRef.current = null
@@ -127,19 +188,29 @@ export function Step4DiffViewer({ state, dispatch }: Props) {
     dispatch({ type: 'SELECT_DIFF', index: null })
   }
 
-  // Cleanup on unmount
   useEffect(() => {
-    return () => { attributionAbortRef.current?.abort() }
+    return () => {
+      attributionAbortRef.current?.abort()
+    }
   }, [])
 
   const selectedDiff =
     state.selectedDiffIndex != null ? state.diffs[state.selectedDiffIndex] : null
 
+  const descriptionParts = [`${filteredDiffs.length} αλλαγές εμφανίζονται`]
+  if (state.commentCountsStatus === 'loading') {
+    descriptionParts.push('φόρτωση πλήθους σχολίων…')
+  } else if (state.commentCountsStatus === 'ready') {
+    descriptionParts.push(`${state.commentsTotal} σχόλια διαβούλευσης`)
+  }
+
   return (
     <>
       <StepContainer
         onBack={() => dispatch({ type: 'GO_TO_STEP', step: 2 })}
-        onNext={() => { void generateReportAndContinue() }}
+        onNext={() => {
+          void generateReportAndContinue()
+        }}
         nextLabel="Σύνταξη αναφοράς"
         isLoading={state.reportStatus === 'loading'}
       >
@@ -147,12 +218,16 @@ export function Step4DiffViewer({ state, dispatch }: Props) {
           title="Προβολή Διαφορών"
           stepNumber={3}
           totalSteps={4}
-          description={`${filteredDiffs.length} αλλαγές εμφανίζονται`}
+          description={descriptionParts.join(' · ')}
         />
 
-        {state.reportError && <ErrorBanner message={state.reportError} onRetry={generateReportAndContinue} />}
+        {state.reportError && (
+          <ErrorBanner message={state.reportError} onRetry={generateReportAndContinue} />
+        )}
+        {state.commentCountsError && (
+          <ErrorBanner message={state.commentCountsError} onRetry={retryCommentCounts} />
+        )}
 
-        {/* Filters row */}
         <div className="compare-filters">
           {ALL_CHANGE_TYPES.map((ct) => (
             <label key={ct} className="checkbox-label">
@@ -193,7 +268,11 @@ export function Step4DiffViewer({ state, dispatch }: Props) {
         </div>
 
         {VIRTUALIZE ? (
-          <div ref={parentRef} className="diff-list diff-list--virtual" style={{ height: '600px', overflow: 'auto' }}>
+          <div
+            ref={parentRef}
+            className="diff-list diff-list--virtual"
+            style={{ height: '600px', overflow: 'auto' }}
+          >
             <div style={{ height: `${virtualizer.getTotalSize()}px`, position: 'relative' }}>
               {virtualizer.getVirtualItems().map((vItem) => {
                 const row = filteredDiffs[vItem.index]
@@ -210,6 +289,8 @@ export function Step4DiffViewer({ state, dispatch }: Props) {
                       index={row.originalIndex}
                       onAttribute={runAttribution}
                       hasAttribution={Boolean(state.attributionResults[row.originalIndex])}
+                      commentCount={initialArticleCommentCount(diff, state.commentCountsByArticle)}
+                      commentsLoading={state.commentCountsStatus === 'loading'}
                     />
                   </div>
                 )
@@ -225,11 +306,12 @@ export function Step4DiffViewer({ state, dispatch }: Props) {
                 index={row.originalIndex}
                 onAttribute={runAttribution}
                 hasAttribution={Boolean(state.attributionResults[row.originalIndex])}
+                commentCount={initialArticleCommentCount(row.diff, state.commentCountsByArticle)}
+                commentsLoading={state.commentCountsStatus === 'loading'}
               />
             ))}
           </div>
         )}
-
       </StepContainer>
 
       {attributionOpen && selectedDiff && (
@@ -252,17 +334,20 @@ function DiffRow({
   index,
   onAttribute,
   hasAttribution,
+  commentCount,
+  commentsLoading,
 }: {
   diff: ArticleDiffOut
   index: number
   onAttribute: (i: number) => void
   hasAttribution: boolean
+  commentCount: number | null
+  commentsLoading: boolean
 }) {
   const [expanded, setExpanded] = useState(false)
   const articleLabel =
     diff.old_article?.article_number ?? diff.new_article?.article_number ?? `#${index + 1}`
-  const articleTitle =
-    diff.new_article?.title || diff.old_article?.title || '(Χωρίς τίτλο)'
+  const articleTitle = diff.new_article?.title || diff.old_article?.title || '(Χωρίς τίτλο)'
   const hasBothSides = Boolean(diff.old_article && diff.new_article)
   const similarityPct = Number.isFinite(diff.similarity_score)
     ? Math.max(0, Math.min(100, Math.round(diff.similarity_score * 100)))
@@ -270,6 +355,11 @@ function DiffRow({
   const changePct = Number.isFinite(diff.token_change_fraction)
     ? Math.max(0, Math.min(100, Math.round(diff.token_change_fraction * 100)))
     : 0
+
+  let commentsLabel = 'Σχόλια: —'
+  if (commentsLoading) commentsLabel = 'Σχόλια: …'
+  else if (commentCount == null) commentsLabel = 'Σχόλια: — (χωρίς αρχικό άρθρο)'
+  else commentsLabel = `Σχόλια αρχικού: ${commentCount}`
 
   return (
     <div className={`diff-row diff-row--${diff.change_type}`}>
@@ -280,7 +370,18 @@ function DiffRow({
         <strong>Άρθρο {articleLabel}</strong>
         {articleTitle && <span className="diff-row__title">{articleTitle}</span>}
         <span className="diff-row__score">
-          Ομοιότητα: {hasBothSides ? `${similarityPct}%` : '—'} • Αλλαγή: {hasBothSides ? `${changePct}%` : '—'}
+          Ομοιότητα: {hasBothSides ? `${similarityPct}%` : '—'} • Αλλαγή:{' '}
+          {hasBothSides ? `${changePct}%` : '—'}
+        </span>
+        <span
+          className={
+            commentCount && commentCount > 0
+              ? 'diff-row__comments diff-row__comments--has'
+              : 'diff-row__comments'
+          }
+          title="Πλήθος σχολίων διαβούλευσης στο αρχικό άρθρο"
+        >
+          {commentsLabel}
         </span>
         <button
           type="button"
@@ -297,9 +398,7 @@ function DiffRow({
           {hasAttribution ? 'Εμφάνιση σχολίων' : 'Απόδοση σχολίων'}
         </button>
       </div>
-      {expanded && (
-        <UnifiedDiffBody diff={diff} />
-      )}
+      {expanded && <UnifiedDiffBody diff={diff} />}
     </div>
   )
 }

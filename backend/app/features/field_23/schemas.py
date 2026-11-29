@@ -12,6 +12,8 @@ class ArticleOut(BaseModel):
 
 class SplitLawResponse(BaseModel):
     articles: list[ArticleOut] = Field(default_factory=list)
+    organization_raw: str | None = None
+    title_raw: str | None = None
 
 
 class CompareLawsRequest(BaseModel):
@@ -55,10 +57,30 @@ class StoredLegislativeComment(BaseModel):
     participant: str | None = None
 
 
+class DeliberationRef(BaseModel):
+    """Επιλεγμένη διαβούλευση OpenGov για φόρτωση σχολίων."""
+
+    post_id: int = Field(..., ge=1)
+    site_id: int = Field(..., ge=1)
+    archive_site_slug: str | None = None
+
+
+class CommentCountsRequest(BaseModel):
+    deliberation: DeliberationRef
+
+
+class CommentCountsResponse(BaseModel):
+    """Unique comment counts keyed by target article number (initial draft numbering)."""
+
+    counts_by_article: dict[str, int] = Field(default_factory=dict)
+    comments_total: int = 0
+    articles_with_comments: int = 0
+
+
 class ArticleChangeCommentsItem(BaseModel):
     """
-    Αρχικό και τελικό άρθρο. Τα σχόλια φορτώνονται στο backend από
-    `field_23/data/legislative_comments.json` (κατά `target_article_number`).
+    Αρχικό και τελικό άρθρο. Τα σχόλια φορτώνονται στο backend από OpenGov
+    (ή legacy JSON) κατά `target_article_number`.
     """
 
     item_index: int = Field(..., ge=0, description="Δείκτης συσχέτισης από το frontend")
@@ -74,6 +96,10 @@ class ArticleChangeCommentsItem(BaseModel):
 
 class AttributeLegislativeCommentsRequest(BaseModel):
     items: list[ArticleChangeCommentsItem] = Field(..., min_length=1, max_length=30)
+    deliberation: DeliberationRef | None = Field(
+        default=None,
+        description="Αν δοθεί, τα σχόλια φορτώνονται από OpenGov API για αυτή τη διαβούλευση.",
+    )
     model: str | None = Field(
         default=None,
         description=(
@@ -115,6 +141,10 @@ class ConsultationReportItemIn(BaseModel):
 
 class GenerateConsultationReportRequest(BaseModel):
     items: list[ConsultationReportItemIn] = Field(..., min_length=1)
+    deliberation: DeliberationRef | None = Field(
+        default=None,
+        description="Αν δοθεί, το validation σχολίων γίνεται με βάση τα σχόλια της διαβούλευσης.",
+    )
 
 
 class ConsultationReportTotalsOut(BaseModel):
@@ -139,3 +169,33 @@ class GenerateConsultationReportResponse(BaseModel):
     articles_section: list[ConsultationArticleSectionOut] = Field(default_factory=list)
     final_preview_text: str
     llm_status: Literal["ok", "fallback", "partial"]
+
+
+class MatchedOrganizationOut(BaseModel):
+    site_id: int
+    name: str
+    score: float
+
+
+class DeliberationCandidateOut(BaseModel):
+    post_id: int
+    site_id: int
+    title: str
+    site_name: str | None = None
+    permalink: str | None = None
+    score: float
+    source: str
+    archive_site_slug: str | None = None
+
+
+class SuggestDeliberationsRequest(BaseModel):
+    organization_raw: str | None = None
+    title_raw: str | None = None
+
+
+class SuggestDeliberationsResponse(BaseModel):
+    organization_raw: str | None = None
+    title_raw: str | None = None
+    matched_organization: MatchedOrganizationOut | None = None
+    candidates: list[DeliberationCandidateOut] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)

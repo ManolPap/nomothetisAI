@@ -21,7 +21,7 @@ from app.features.field_23.schemas import (
 from app.features.field_23.services.comments.attribution_prompts import (
     LEGISLATIVE_COMMENT_ATTRIBUTION_PROMPT,
 )
-from app.features.field_23.services.comments.loader import load_stored_legislative_comments
+from app.features.field_23.services.comments.loader import load_legislative_comments
 
 _MAX_ARTICLE_CHARS = 12_000
 _SEM = asyncio.Semaphore(4)
@@ -33,6 +33,12 @@ def _estimate_tokens(text: str) -> int:
     return max(1, len(text) // 4)
 
 
+class _LLMContributionJudgement(BaseModel):
+    comment_id: str
+    contribution_likelihood: Literal["none", "low", "medium", "high"]
+    rationale_el: str
+
+
 class _LLMContributionsPayload(BaseModel):
     """Μορφή structured output από το Gemini."""
 
@@ -42,12 +48,6 @@ class _LLMContributionsPayload(BaseModel):
             "Μία γραμμή ανά σχόλιο· τα comment_id πρέπει να ταιριάζουν ακριβώς με τα δοθέντα."
         ),
     )
-
-
-class _LLMContributionJudgement(BaseModel):
-    comment_id: str
-    contribution_likelihood: Literal["none", "low", "medium", "high"]
-    rationale_el: str
 
 
 def _truncate(text: str, limit: int = _MAX_ARTICLE_CHARS) -> str:
@@ -80,12 +80,15 @@ def _article_numbers_for_item(item: ArticleChangeCommentsItem) -> set[str]:
     return nums
 
 
-def _comments_for_item(item: ArticleChangeCommentsItem) -> list[StoredLegislativeComment]:
+def _comments_for_item(
+    item: ArticleChangeCommentsItem,
+    all_comments: tuple[StoredLegislativeComment, ...],
+) -> list[StoredLegislativeComment]:
     nums = _article_numbers_for_item(item)
     if not nums:
         return []
     seen: dict[str, StoredLegislativeComment] = {}
-    for c in load_stored_legislative_comments():
+    for c in all_comments:
         if c.target_article_number.strip() in nums:
             seen[c.id] = c
     return sorted(seen.values(), key=lambda c: c.id)
@@ -157,8 +160,9 @@ def _merge_judgements(
 async def _attribute_single_item(
     item: ArticleChangeCommentsItem,
     model: str | None,
+    all_comments: tuple[StoredLegislativeComment, ...],
 ) -> ItemAttributionOut:
-    comments = _comments_for_item(item)
+    comments = _comments_for_item(item, all_comments)
     if not comments:
         return ItemAttributionOut(item_index=item.item_index, contributions=[])
 
@@ -213,6 +217,14 @@ async def _attribute_single_item(
 async def attribute_legislative_comments_llm(
     request: AttributeLegislativeCommentsRequest,
 ) -> AttributeLegislativeCommentsResponse:
-    tasks = [_attribute_single_item(item, request.model) for item in request.items]
+    deliberation = request.deliberation
+    all_comments = load_legislative_comments(
+        post_id=deliberation.post_id if deliberation else None,
+        site_id=deliberation.site_id if deliberation else None,
+        archive_site_slug=deliberation.archive_site_slug if deliberation else None,
+    )
+    tasks = [
+        _attribute_single_item(item, request.model, all_comments) for item in request.items
+    ]
     items = await asyncio.gather(*tasks)
     return AttributeLegislativeCommentsResponse(items=list(items))
